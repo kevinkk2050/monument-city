@@ -1,358 +1,447 @@
 <!DOCTYPE html>
 <html lang="zh">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Monument City</title>
   <style>
-    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
-    html, body { width: 100%; height: 100%; background: #f2f1ed; overflow: hidden;
-      font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; }
-    canvas { display: block; }
-
-    #header {
-      position: fixed; top: 30px; left: 38px;
-      pointer-events: none; z-index: 20;
-    }
-    #header span {
-      font-size: 9.5px; letter-spacing: 0.24em; text-transform: uppercase;
-      color: rgba(0,0,0,0.22); font-weight: 400;
-    }
-
-    #hint {
-      position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%);
-      font-size: 8.5px; letter-spacing: 0.2em; text-transform: uppercase;
-      color: rgba(0,0,0,0.15); pointer-events: none; z-index: 20; white-space: nowrap;
-    }
-
-    #tooltip {
-      position: fixed; pointer-events: none; z-index: 100;
-      opacity: 0; transform: translateY(5px);
-      transition: opacity 0.15s ease, transform 0.15s ease;
-    }
-    #tooltip.show { opacity: 1; transform: translateY(0); }
-    .tt {
-      background: rgba(242,241,237,0.94);
-      border: 1px solid rgba(0,0,0,0.09);
-      border-radius: 2px; padding: 9px 13px 11px;
-      backdrop-filter: blur(10px);
-    }
-    .tt-cat { font-size: 7.5px; letter-spacing: 0.2em; text-transform: uppercase;
-      color: rgba(0,0,0,0.28); margin-bottom: 4px; }
-    .tt-name { font-size: 13px; font-weight: 500; color: #000; }
+    *{margin:0;padding:0;box-sizing:border-box}
+    html,body{width:100%;height:100%;background:#f8f7f3;overflow:hidden;
+      font-family:'Helvetica Neue',Helvetica,Arial,sans-serif}
+    canvas{display:block}
+    #wordmark{position:fixed;top:32px;left:40px;pointer-events:none;z-index:10;
+      font-size:9px;letter-spacing:.28em;text-transform:uppercase;
+      color:rgba(0,0,0,.2);font-weight:400}
+    #hint{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);
+      pointer-events:none;z-index:10;
+      font-size:8px;letter-spacing:.22em;text-transform:uppercase;
+      color:rgba(0,0,0,.15);white-space:nowrap}
+    #tooltip{position:fixed;pointer-events:none;z-index:20;
+      opacity:0;transform:translateY(4px);transition:opacity .15s,transform .15s}
+    #tooltip.on{opacity:1;transform:translateY(0)}
+    .tt{background:rgba(248,247,243,.95);border:1px solid rgba(0,0,0,.08);
+      border-radius:2px;padding:9px 14px 11px;backdrop-filter:blur(8px)}
+    .tt-cat{font-size:7px;letter-spacing:.22em;text-transform:uppercase;
+      color:rgba(0,0,0,.25);margin-bottom:4px}
+    .tt-name{font-size:13px;font-weight:500;color:#111}
   </style>
 </head>
 <body>
-  <div id="header"><span>Monument City</span></div>
-  <div id="hint">Drag to rotate &nbsp;·&nbsp; Scroll to zoom</div>
-  <div id="tooltip">
-    <div class="tt">
-      <div class="tt-cat" id="tt-cat"></div>
-      <div class="tt-name" id="tt-name"></div>
-    </div>
-  </div>
+<div id="wordmark">Monument City</div>
+<div id="hint">Drag &middot; Scroll &middot; Hover</div>
+<div id="tooltip"><div class="tt">
+  <div class="tt-cat" id="tc"></div>
+  <div class="tt-name" id="tn"></div>
+</div></div>
 
-  <script type="importmap">
-  { "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.163.0/build/three.module.js",
-      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.163.0/examples/jsm/"
-  } }
-  </script>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.163.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.163.0/examples/jsm/"
+}}</script>
 
-  <script type="module">
-    import * as THREE from 'three';
-    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 
-    // ── Renderer ──────────────────────────────────────────────────────────────────
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-    renderer.setSize(innerWidth, innerHeight);
-    renderer.setClearColor(0xf2f1ed);
-    document.body.appendChild(renderer.domElement);
+// Renderer
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.setClearColor(0xf8f7f3);
+document.body.appendChild(renderer.domElement);
 
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(36, innerWidth / innerHeight, 0.1, 500);
-    camera.position.set(0, 20, 36);
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(34,innerWidth/innerHeight,.1,600);
+cam.position.set(4,24,40);
 
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.05;
-    controls.minDistance = 12;
-    controls.maxDistance = 75;
-    controls.maxPolarAngle = Math.PI / 2.08;
-    controls.target.set(0, 5, 0);
-    controls.autoRotate = true;
-    controls.autoRotateSpeed = 0.3;
-    controls.update();
+const ctrl = new OrbitControls(cam,renderer.domElement);
+ctrl.enableDamping=true;
+ctrl.dampingFactor=.04;
+ctrl.minDistance=16;
+ctrl.maxDistance=90;
+ctrl.maxPolarAngle=Math.PI/2.05;
+ctrl.target.set(0,7,0);
+ctrl.autoRotate=true;
+ctrl.autoRotateSpeed=.28;
+ctrl.update();
 
-    // ── Materials ─────────────────────────────────────────────────────────────────
-    const M0 = () => new THREE.LineBasicMaterial({ color: 0x0a0a0a });       // primary
-    const M1 = () => new THREE.LineBasicMaterial({ color: 0x444444 });       // secondary
-    const M2 = () => new THREE.LineBasicMaterial({ color: 0x999999 });       // tertiary / dim
-    const M3 = () => new THREE.LineBasicMaterial({ color: 0xcccccc });       // ghost
+// Line materials (for LineSegments)
+const LM = {
+  ink:   new THREE.LineBasicMaterial({color:0x0d0d0d}),
+  mid:   new THREE.LineBasicMaterial({color:0x444444}),
+  soft:  new THREE.LineBasicMaterial({color:0x888888}),
+  ghost: new THREE.LineBasicMaterial({color:0xbbbbbb})
+};
 
-    // ── Helpers ───────────────────────────────────────────────────────────────────
-    const hitList = [];
+// Tube materials (for Mesh tubes - these ARE the "lines" but with thickness)
+const TM = {
+  ink:   new THREE.MeshBasicMaterial({color:0x0d0d0d}),
+  mid:   new THREE.MeshBasicMaterial({color:0x444444}),
+  soft:  new THREE.MeshBasicMaterial({color:0x888888}),
+  ghost: new THREE.MeshBasicMaterial({color:0xbbbbbb}),
+  hit:   new THREE.MeshBasicMaterial({visible:false,side:THREE.DoubleSide})
+};
 
-    function E(geo, mat, parent, px=0,py=0,pz=0, rx=0,ry=0,rz=0) {
-      const ls = new THREE.LineSegments(new THREE.EdgesGeometry(geo), mat);
-      ls.position.set(px,py,pz); ls.rotation.set(rx,ry,rz);
-      parent.add(ls); return ls;
+const hitList = [];
+
+// EdgeLines: draw only the edges of a geometry as LineSegments
+function edges(geo, mat, parent, px, py, pz, rx, ry, rz) {
+  px=px||0; py=py||0; pz=pz||0;
+  rx=rx||0; ry=ry||0; rz=rz||0;
+  const ls = new THREE.LineSegments(new THREE.EdgesGeometry(geo), mat);
+  ls.position.set(px,py,pz);
+  ls.rotation.set(rx,ry,rz);
+  parent.add(ls);
+  return ls;
+}
+
+// Tube: thick line along a path
+function tube(pts, r, mat, parent, segs, radSegs) {
+  segs = segs||32; radSegs = radSegs||6;
+  const vecs = pts.map(p => new THREE.Vector3(p[0],p[1],p[2]));
+  const curve = new THREE.CatmullRomCurve3(vecs);
+  const geo = new THREE.TubeGeometry(curve, segs, r, radSegs, false);
+  const m = new THREE.Mesh(geo, mat);
+  parent.add(m);
+  return m;
+}
+
+// Ring (torus as edge lines)
+function ring(R2, r2, mat, parent, px, py, pz, rx, ry, rz, segs) {
+  px=px||0; py=py||0; pz=pz||0;
+  rx=rx||0; ry=ry||0; rz=rz||0;
+  segs=segs||48;
+  const geo = new THREE.TorusGeometry(R2, r2, 8, segs);
+  const ls = new THREE.LineSegments(new THREE.EdgesGeometry(geo), mat);
+  ls.position.set(px,py,pz);
+  ls.rotation.set(rx,ry,rz);
+  parent.add(ls);
+  return ls;
+}
+
+// Thin ring as tube (for precise circular lines)
+function ringTube(R2, r2, mat, parent, px, py, pz, rx, ry, rz) {
+  px=px||0; py=py||0; pz=pz||0;
+  rx=rx||0; ry=ry||0; rz=rz||0;
+  const pts = [];
+  for(let i=0; i<=64; i++){
+    const a = (i/64)*Math.PI*2;
+    pts.push(new THREE.Vector3(Math.cos(a)*R2, 0, Math.sin(a)*R2));
+  }
+  const curve = new THREE.CatmullRomCurve3(pts, true);
+  const geo = new THREE.TubeGeometry(curve, 128, r2, 6, true);
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(px,py,pz);
+  m.rotation.set(rx,ry,rz);
+  parent.add(m);
+  return m;
+}
+
+// Hit volume (invisible)
+function addHit(geo, parent, px, py, pz, meta) {
+  const m = new THREE.Mesh(geo, TM.hit);
+  m.position.set(px,py,pz);
+  m.userData = meta;
+  parent.add(m);
+  hitList.push(m);
+}
+
+const G = new THREE.Group();
+scene.add(G);
+
+// ============================================================
+// BASE: Cruciform platform
+// ============================================================
+edges(new THREE.BoxGeometry(22,.22,6),  LM.ink,   G, 0,.11,0);
+edges(new THREE.BoxGeometry(6,.22,22),  LM.ink,   G, 0,.11,0);
+edges(new THREE.BoxGeometry(20,.1,4),   LM.ghost, G, 0,.27,0);
+edges(new THREE.BoxGeometry(4,.1,20),   LM.ghost, G, 0,.27,0);
+
+// Edge tubes along base
+tube([[-11,.3,3],[11,.3,3]],       .04, TM.mid, G);
+tube([[-11,.3,-3],[11,.3,-3]],     .04, TM.mid, G);
+tube([[3,.3,-11],[3,.3,11]],       .04, TM.mid, G);
+tube([[-3,.3,-11],[-3,.3,11]],     .04, TM.mid, G);
+
+// Grid lines on base surface
+for(let i=-5; i<=5; i++){
+  const hg = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(-11,.29,i*1), new THREE.Vector3(11,.29,i*1)
+  ]);
+  const vg = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(i*1,.29,-11), new THREE.Vector3(i*1,.29,11)
+  ]);
+  G.add(new THREE.Line(hg, LM.ghost));
+  G.add(new THREE.Line(vg, LM.ghost));
+}
+
+// ============================================================
+// ZONE 1 -- COMMUNITY: Central Hexagonal Tower
+// ============================================================
+const commMeta = {cat:'Global Community', name:'\u5168\u7403\u793e\u533a'};
+
+// Main hex prism (wireframe only)
+edges(new THREE.CylinderGeometry(.9,1.3,14,6,8), LM.ink, G, 0,7.22,0);
+edges(new THREE.CylinderGeometry(.55,.8,13.6,6,6), LM.ghost, G, 0,7.22,0);
+addHit(new THREE.CylinderGeometry(1.3,1.3,14,6), G, 0,7.22,0, commMeta);
+
+// Structural ribs: 6 vertical tubes
+for(let i=0; i<6; i++){
+  const a = (i/6)*Math.PI*2;
+  const rx = Math.cos(a)*1.28;
+  const rz = Math.sin(a)*1.28;
+  tube([[rx,.3,rz],[rx*1.05,14.2,rz*1.05]], .032, TM.mid, G, 20, 5);
+}
+
+// Datum rings
+for(let ri=0; ri<6; ri++){
+  const ry2 = ri*2 + 2.3;
+  ringTube(1.3, .025, TM.ink,   G, 0,ry2,0);
+  ringTube(1.0, .014, TM.ghost, G, 0,ry2,0);
+}
+
+// Crown disc + spire
+edges(new THREE.CylinderGeometry(1.3,1.3,.12,6), LM.ink, G, 0,14.36,0);
+tube([[0,14.5,0],[0,19.5,0]], .022, TM.ink, G, 4, 5);
+const tipGeo = new THREE.SphereGeometry(.09,8,8);
+const tipMesh = new THREE.Mesh(tipGeo, TM.ink);
+tipMesh.position.set(0,19.6,0);
+G.add(tipMesh);
+
+// ============================================================
+// ZONE 2 -- NEWS: Blade Tower (east)
+// ============================================================
+const newsMeta = {cat:'News', name:'News'};
+
+// Blade: very thin, tall box - wireframe
+edges(new THREE.BoxGeometry(2.8,15,.5), LM.ink, G, 5.5,7.8,0);
+edges(new THREE.BoxGeometry(2.2,14.4,.15), LM.ghost, G, 5.5,7.8,0);
+addHit(new THREE.BoxGeometry(2.8,15,.5), G, 5.5,7.8,0, newsMeta);
+
+// Floor lines as tubes
+for(let f=0; f<10; f++){
+  const fy = 1.2 + f*1.4;
+  tube([[4.15,fy,-.25],[6.85,fy,-.25]], .016, TM.mid, G, 4, 4);
+  tube([[4.15,fy, .25],[6.85,fy, .25]], .016, TM.mid, G, 4, 4);
+}
+
+// Vertical mullions
+[4.6, 5.5, 6.4].forEach(mx => {
+  tube([[mx,.3,-.25],[mx,15.3,-.25]], .016, TM.soft, G, 8, 4);
+  tube([[mx,.3, .25],[mx,15.3, .25]], .016, TM.soft, G, 8, 4);
+});
+
+// Antenna + dish
+tube([[5.5,15.3,0],[5.5,18.5,0]], .02, TM.ink, G, 4, 5);
+ringTube(.45, .02, TM.mid, G, 5.5,17.2,0, Math.PI/2,0,0);
+
+// Bridge: news to community
+tube([[1.3,9.0,0],[4.15,9.0,0]], .038, TM.mid, G, 8, 5);
+
+// ============================================================
+// ZONE 3 -- EVENTS: Cantilevered Staircase Wing (west)
+// ============================================================
+const evtMeta = {cat:'Events', name:'\u6d3b\u52a8'};
+
+const slabs = [
+  {x:-5.5, y:2.0, w:5.5, d:3.2},
+  {x:-6.5, y:4.5, w:4.0, d:2.4},
+  {x:-7.2, y:6.8, w:2.8, d:1.8}
+];
+
+slabs.forEach((sl, si) => {
+  const slMat = si===0 ? LM.ink : LM.mid;
+  edges(new THREE.BoxGeometry(sl.w,.18,sl.d), slMat, G, sl.x,sl.y,0);
+  if(si===0) addHit(new THREE.BoxGeometry(sl.w,.18,sl.d), G, sl.x,sl.y,0, evtMeta);
+  // Underside ribs
+  tube([[sl.x-sl.w/2+.3, sl.y-.09,  sl.d/2-.2],
+        [sl.x-sl.w/2+.3, sl.y-.09, -sl.d/2+.2]], .018, TM.mid, G, 4, 4);
+  tube([[sl.x+sl.w/2-.3, sl.y-.09,  sl.d/2-.2],
+        [sl.x+sl.w/2-.3, sl.y-.09, -sl.d/2+.2]], .018, TM.mid, G, 4, 4);
+});
+
+// Vertical spine
+tube([[-3.2,.3,0],[-3.2,7.0,0]], .055, TM.ink, G, 12, 6);
+
+// Tension cables
+slabs.forEach(sl => {
+  tube([[sl.x-sl.w/2, sl.y,  sl.d/2], [-3.2, sl.y+.5, 0]], .016, TM.soft, G, 8, 4);
+  tube([[sl.x-sl.w/2, sl.y, -sl.d/2], [-3.2, sl.y+.5, 0]], .016, TM.soft, G, 8, 4);
+});
+
+// Brise-soleil fins
+for(let bf=0; bf<6; bf++){
+  edges(new THREE.BoxGeometry(.04,1.4,3.0), LM.mid, G, -4.0+bf*(-0.55),2.9,0);
+}
+
+// ============================================================
+// ZONE 4 -- PODCAST: Concentric Arc Shell (south)
+// ============================================================
+const podMeta = {cat:'Podcast', name:'\u64ad\u5ba2'};
+
+const arcC = [-3.5, 4.5, 4.5];
+[3.0, 2.0, 1.1].forEach((ar, ai) => {
+  const mat = [LM.ink, LM.mid, LM.soft][ai];
+  // Draw arc as a series of line segments
+  const pts = [];
+  for(let s=0; s<=48; s++){
+    const a = (s/48)*Math.PI;
+    pts.push(new THREE.Vector3(Math.cos(a)*ar, Math.sin(a)*ar, 0));
+  }
+  const arcGeo = new THREE.BufferGeometry().setFromPoints(pts);
+  const arcLine = new THREE.Line(arcGeo, mat);
+  arcLine.position.set(arcC[0], arcC[1], arcC[2]);
+  arcLine.rotation.set(0, Math.PI*0.25, 0);
+  G.add(arcLine);
+  if(ai===0){
+    const hitArc = new THREE.Mesh(new THREE.TorusGeometry(ar,.3,8,48,Math.PI), TM.hit);
+    hitArc.position.set(arcC[0],arcC[1],arcC[2]);
+    hitArc.rotation.set(0, Math.PI*0.25, 0);
+    hitArc.userData = podMeta;
+    G.add(hitArc);
+    hitList.push(hitArc);
+  }
+});
+
+// Radial spokes
+for(let sp=0; sp<5; sp++){
+  const sa = (sp/4)*Math.PI;
+  const sx = Math.cos(sa)*3.0;
+  const sy = Math.sin(sa)*3.0;
+  const spGeo = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(arcC[0],arcC[1],arcC[2]),
+    new THREE.Vector3(arcC[0]+sx, arcC[1]+sy, arcC[2])
+  ]);
+  G.add(new THREE.Line(spGeo, LM.ghost));
+}
+
+// Base plate
+edges(new THREE.BoxGeometry(6.5,.18,2.2), LM.ink, G, -3.5,.3,4.5);
+tube([[-3.5,.3,3.4],[-3.5,.3,5.6]], .04, TM.mid, G, 4, 5);
+
+// ============================================================
+// ZONE 5 -- PERKS: Floating Icosahedron (north-east)
+// ============================================================
+const perksMeta = {cat:'Perks', name:'Perks'};
+const pX=4.2, pY=6.5, pZ=-3.5;
+
+// Needle
+tube([[4.2,.3,-3.5],[4.2,4.8,-3.5]], .028, TM.ink, G, 6, 5);
+ringTube(.7, .028, TM.mid, G, 4.2,.3,-3.5, Math.PI/2,0,0);
+
+// Crystal group (animated)
+const crystG = new THREE.Group();
+crystG.position.set(pX, pY, pZ);
+scene.add(crystG);
+
+// Icosahedron edges as tubes
+function buildIcoTubes(size, r, mat, parent){
+  const iGeo = new THREE.IcosahedronGeometry(size, 0);
+  const eGeo = new THREE.EdgesGeometry(iGeo);
+  const pos = eGeo.attributes.position;
+  for(let ei=0; ei<pos.count; ei+=2){
+    const pa = [pos.getX(ei),   pos.getY(ei),   pos.getZ(ei)];
+    const pb = [pos.getX(ei+1), pos.getY(ei+1), pos.getZ(ei+1)];
+    tube([pa, pb], r, mat, parent, 2, 5);
+  }
+}
+
+buildIcoTubes(1.8, .026, TM.ink, crystG);
+buildIcoTubes(.95, .015, TM.mid, crystG);
+
+// Orbital rings
+ringTube(2.4, .022, TM.soft,  crystG, 0,0,0, Math.PI/2,0,0);
+ringTube(2.0, .016, TM.ghost, crystG, 0,0,0, Math.PI/3,0,Math.PI/4);
+
+addHit(new THREE.IcosahedronGeometry(1.8,0), crystG, 0,0,0, perksMeta);
+
+// ============================================================
+// CONNECTIVE TISSUE
+// ============================================================
+// Datum ring at y=7
+const datumPts = [
+  [0,7.0,0], [5.5,7.0,0], [4.2,7.0,-3.5],
+  [-3.5,7.0,4.5], [-7.2,7.0,0], [0,7.0,0]
+];
+for(let di=0; di<datumPts.length-1; di++){
+  const dg = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(...datumPts[di]),
+    new THREE.Vector3(...datumPts[di+1])
+  ]);
+  G.add(new THREE.Line(dg, LM.ghost));
+}
+
+// Diagonal tension cables from crown
+[
+  [[0,14.2,0],[5.5,15.3,0]],
+  [[0,14.2,0],[-3.2,7.0,0]],
+  [[0,14.2,0],[4.2,6.5,-3.5]]
+].forEach(([a,b]) => {
+  const cg = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(...a), new THREE.Vector3(...b)
+  ]);
+  G.add(new THREE.Line(cg, LM.soft));
+});
+
+// Ground shadow circles
+ringTube(11, .012, TM.ghost, G, 0,.01,0, Math.PI/2,0,0);
+ringTube(8,  .008, TM.ghost, G, 0,.01,0, Math.PI/2,0,0);
+
+// ============================================================
+// RAYCASTER / TOOLTIP
+// ============================================================
+const ray = new THREE.Raycaster();
+const mouse = new THREE.Vector2(-9999,-9999);
+const tip = document.getElementById('tooltip');
+let lastH = null;
+
+window.addEventListener('mousemove', e => {
+  mouse.x =  (e.clientX/innerWidth)*2 - 1;
+  mouse.y = -(e.clientY/innerHeight)*2 + 1;
+  tip.style.left = (e.clientX+16)+'px';
+  tip.style.top  = (e.clientY-10)+'px';
+});
+
+// ============================================================
+// RENDER LOOP
+// ============================================================
+const clock = new THREE.Clock();
+
+function tick(){
+  requestAnimationFrame(tick);
+  const t = clock.getElapsedTime();
+
+  crystG.rotation.y = t * .22;
+  crystG.rotation.x = Math.sin(t*.3) * .06;
+  crystG.position.y = pY + Math.sin(t*.55) * .35;
+
+  ray.setFromCamera(mouse, cam);
+  const h = ray.intersectObjects(hitList);
+  if(h.length > 0){
+    const o = h[0].object;
+    if(o !== lastH){
+      lastH = o;
+      document.getElementById('tc').textContent = o.userData.cat  || '';
+      document.getElementById('tn').textContent = o.userData.name || '';
+      tip.classList.add('on');
     }
+    document.body.style.cursor = 'pointer';
+  } else {
+    if(lastH){ lastH=null; tip.classList.remove('on'); }
+    document.body.style.cursor = 'default';
+  }
 
-    function H(geo, parent, px=0,py=0,pz=0, rx=0,ry=0,rz=0, meta=null) {
-      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({visible:false,side:THREE.DoubleSide}));
-      m.position.set(px,py,pz); m.rotation.set(rx,ry,rz);
-      if (meta) { m.userData = meta; hitList.push(m); }
-      parent.add(m); return m;
-    }
+  ctrl.update();
+  renderer.render(scene, cam);
+}
+tick();
 
-    function line(pts, mat, parent) {
-      const g = new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(...p)));
-      parent.add(new THREE.Line(g, mat));
-    }
-
-    // ════════════════════════════════════════════════════════════════════════════
-    //  ONE UNIFIED STRUCTURE
-    //  Design language: Brutalist-Modernist monolith.
-    //  A single stepped plinth births five distinct vertical/horizontal elements
-    //  that share walls, datums, and structural ribs — inseparable.
-    // ════════════════════════════════════════════════════════════════════════════
-
-    const S = new THREE.Group(); // the entire structure
-    scene.add(S);
-
-    // ─────────────────────────────────────────────────────────────────────────────
-    // BASE — shared stepped plinth, everything grows from here
-    // ─────────────────────────────────────────────────────────────────────────────
-    E(new THREE.BoxGeometry(16, 0.28, 16), M0(), S, 0, 0.14, 0);
-    E(new THREE.BoxGeometry(12, 0.28, 12), M0(), S, 0, 0.42, 0);
-    E(new THREE.BoxGeometry(9,  0.22, 9),  M0(), S, 0, 0.64, 0);
-
-    // Plinth surface grid
-    for (let i = -4; i <= 4; i++) {
-      line([[-8,0.66,i*1],[8,0.66,i*1]], M3(), S);
-      line([[i*1,0.66,-8],[i*1,0.66,8]], M3(), S);
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────────
-    // ZONE A — COMMUNITY  (center-left: hexagonal tower, tallest)
-    // ─────────────────────────────────────────────────────────────────────────────
-    const commMeta = { cat: 'Global Community', name: '全球社区' };
-
-    // Core hex prism — 6-sided, rises from plinth
-    E(new THREE.CylinderGeometry(1.2, 1.5, 12, 6, 1), M0(), S, -1.5, 6.64, -1.5);
-    H(new THREE.CylinderGeometry(1.5, 1.5, 12, 6), S, -1.5, 6.64, -1.5, 0,0,0, commMeta);
-
-    // Inner hex — creates layered wall effect
-    E(new THREE.CylinderGeometry(0.65, 0.8, 11.8, 6, 1), M2(), S, -1.5, 6.64, -1.5);
-
-    // Horizontal datum rings at every 2 units
-    [2,4,6,8,10,12].forEach(y => {
-      E(new THREE.TorusGeometry(1.35, 0.035, 4, 24), M1(), S, -1.5, y*0.9+0.64, -1.5, Math.PI/2,0,0);
-    });
-
-    // Top crown — flat hex cap + thin spire
-    E(new THREE.CylinderGeometry(1.2, 1.2, 0.18, 6), M0(), S, -1.5, 13.0, -1.5);
-    E(new THREE.CylinderGeometry(0.02, 0.07, 4, 6),  M0(), S, -1.5, 15.2, -1.5);
-
-    // ─────────────────────────────────────────────────────────────────────────────
-    // ZONE B — NEWS  (right: tall rectangular slab tower, shares wall with community)
-    // ─────────────────────────────────────────────────────────────────────────────
-    const newsMeta = { cat: 'News', name: 'News' };
-
-    // Main slab — shares the right side with community zone
-    E(new THREE.BoxGeometry(2.6, 13, 2.6), M0(), S, 3.2, 7.14, -1.5);
-    H(new THREE.BoxGeometry(2.6, 13, 2.6), S, 3.2, 7.14, -1.5, 0,0,0, newsMeta);
-
-    // Vertical I-beam ribs on all four faces
-    [-1.1, 0, 1.1].forEach(x => {
-      E(new THREE.BoxGeometry(0.055, 12.8, 0.055), M2(), S, 3.2+x, 7.14, -0.2);
-      E(new THREE.BoxGeometry(0.055, 12.8, 0.055), M2(), S, 3.2+x, 7.14, -2.8);
-    });
-    [-1.1, 0, 1.1].forEach(z => {
-      E(new THREE.BoxGeometry(0.055, 12.8, 0.055), M2(), S, 1.9, 7.14, -1.5+z);
-      E(new THREE.BoxGeometry(0.055, 12.8, 0.055), M2(), S, 4.5, 7.14, -1.5+z);
-    });
-
-    // Floor plates
-    for (let f = 0; f < 9; f++) {
-      E(new THREE.BoxGeometry(2.8, 0.055, 2.8), M3(), S, 3.2, 1.2+f*1.35, -1.5);
-    }
-
-    // Antenna + dish
-    E(new THREE.CylinderGeometry(0.018, 0.018, 3.2, 4), M0(), S, 3.2, 15.2, -1.5);
-    E(new THREE.TorusGeometry(0.55, 0.03, 4, 20, Math.PI), M1(), S, 3.2, 15.5, -1.5, Math.PI/2,0,0);
-
-    // Shared datum bridge connecting news ↔ community at mid-height
-    E(new THREE.BoxGeometry(4.5, 0.14, 0.5), M1(), S, 0.85, 8.5, -1.5);
-
-    // ─────────────────────────────────────────────────────────────────────────────
-    // ZONE C — EVENTS  (left wing: cantilevered horizontal slabs)
-    // ─────────────────────────────────────────────────────────────────────────────
-    const evtMeta = { cat: 'Events', name: '活动' };
-
-    // Three stacked cantilevered slabs, each shorter and higher
-    const slabDefs = [
-      { w:6.5, y:2.0, z:1.5, cx:-5.5 },
-      { w:5.0, y:4.2, z:0.8, cx:-5.0 },
-      { w:3.5, y:6.2, z:0.2, cx:-4.5 },
-    ];
-    slabDefs.forEach((d, i) => {
-      E(new THREE.BoxGeometry(d.w, 0.18, 2.8), i===0?M0():M1(), S, d.cx, d.y+0.64, d.z);
-      if (i===0) H(new THREE.BoxGeometry(d.w, 0.18, 2.8), S, d.cx, d.y+0.64, d.z, 0,0,0, evtMeta);
-    });
-
-    // Vertical support columns connecting slabs to plinth
-    [-0.8, 0.8].forEach(z => {
-      E(new THREE.CylinderGeometry(0.055, 0.055, 6.5, 4), M1(), S, -2.8, 3.9, z+1.0);
-    });
-
-    // Brise-soleil fins on bottom slab
-    for (let s = 0; s < 7; s++) {
-      E(new THREE.BoxGeometry(0.055, 1.6, 2.6), M2(), S, -8.5+s*0.9, 2.9, 1.5);
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────────
-    // ZONE D — PODCAST  (front-left: concentric arc / shell)
-    // ─────────────────────────────────────────────────────────────────────────────
-    const podMeta = { cat: 'Podcast', name: '播客' };
-
-    // Three concentric half-arcs, rotated to face viewer
-    [3.2, 2.2, 1.2].forEach((r, i) => {
-      const mat = [M0(), M1(), M2()][i];
-      E(new THREE.TorusGeometry(r, 0.05-i*0.01, 4, 32, Math.PI), mat, S,
-        -2.5, 2.0+0.64, 4.2, 0, Math.PI*0.5, 0);
-      if (i===0) H(new THREE.TorusGeometry(r, 0.3, 4, 32, Math.PI), S,
-        -2.5, 2.0+0.64, 4.2, 0, Math.PI*0.5, 0, podMeta);
-    });
-
-    // Vertical ribs from arc feet to plinth
-    [-1.5, 0, 1.5].forEach(x => {
-      E(new THREE.CylinderGeometry(0.03, 0.03, 2.6, 4), M2(), S, -2.5+x, 1.3+0.64, 4.2);
-    });
-
-    // Back wall plate
-    E(new THREE.BoxGeometry(6.8, 4.5, 0.12), M2(), S, -2.5, 2.9+0.64, 1.8);
-
-    // ─────────────────────────────────────────────────────────────────────────────
-    // ZONE E — PERKS  (front-right: floating octahedron on needle)
-    // ─────────────────────────────────────────────────────────────────────────────
-    const perksMeta = { cat: 'Perks', name: 'Perks' };
-
-    // Needle pedestal
-    E(new THREE.CylinderGeometry(0.04, 0.04, 4.5, 4), M0(), S, 3.8, 2.9, 3.8);
-
-    // Thin base ring
-    E(new THREE.TorusGeometry(0.9, 0.04, 4, 24), M2(), S, 3.8, 0.7, 3.8, Math.PI/2,0,0);
-
-    // The crystal — animated separately below
-    H(new THREE.OctahedronGeometry(1.7, 0), S, 3.8, 5.5, 3.8, 0,0,0, perksMeta);
-
-    // ─────────────────────────────────────────────────────────────────────────────
-    // CONNECTIVE TISSUE — shared structural lines tying all zones together
-    // ─────────────────────────────────────────────────────────────────────────────
-
-    // Primary datum: horizontal line at y=4 connecting all zones
-    line([[-9,4.64,1.5],[-2.8,4.64,1.5],[-1.5,4.64,-1.5],[3.2,4.64,-1.5]], M2(), S);
-
-    // Secondary datum at y=2
-    line([[-9,2.64,1.5],[-2.5,2.64,4.2],[-1.5,2.64,-1.5],[3.8,2.64,3.8],[3.2,2.64,-1.5]], M3(), S);
-
-    // Diagonal tension cables
-    line([[-1.5,13.0,-1.5],[3.2,13.64,-1.5]], M2(), S);  // community ↔ news top
-    line([[-1.5,13.0,-1.5],[-6.5,6.84,1.5]], M3(), S);   // community ↔ events
-    line([[3.8,5.5,3.8],[3.2,7.14,-1.5]], M3(), S);       // perks ↔ news mid
-
-    // ─────────────────────────────────────────────────────────────────────────────
-    // ANIMATED CRYSTAL (Perks) — separate group so it can float & rotate
-    // ─────────────────────────────────────────────────────────────────────────────
-    const crystalG = new THREE.Group();
-    crystalG.position.set(3.8, 5.5, 3.8);
-    scene.add(crystalG);
-
-    E(new THREE.OctahedronGeometry(1.7, 0), M0(), crystalG);
-    E(new THREE.OctahedronGeometry(0.9, 0), M1(), crystalG);
-
-    // Orbital ring
-    const orbRing = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.TorusGeometry(2.2, 0.03, 4, 32)), M2()
-    );
-    orbRing.rotation.x = Math.PI / 2;
-    crystalG.add(orbRing);
-
-    // Second tilted ring
-    const orbRing2 = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.TorusGeometry(1.8, 0.025, 4, 32)), M3()
-    );
-    orbRing2.rotation.x = Math.PI / 3;
-    orbRing2.rotation.z = Math.PI / 5;
-    crystalG.add(orbRing2);
-
-    // ─────────────────────────────────────────────────────────────────────────────
-    // SUBTLE GROUND SHADOW (flat circle, very faint)
-    // ─────────────────────────────────────────────────────────────────────────────
-    E(new THREE.TorusGeometry(9.5, 0.02, 4, 64), M3(), S, 0, 0.02, 0, Math.PI/2,0,0);
-
-    // ─────────────────────────────────────────────────────────────────────────────
-    // RAYCASTER / TOOLTIP
-    // ─────────────────────────────────────────────────────────────────────────────
-    const raycaster = new THREE.Raycaster();
-    const mouse = new THREE.Vector2(-9999, -9999);
-    const tooltip = document.getElementById('tooltip');
-    let lastHit = null;
-
-    window.addEventListener('mousemove', e => {
-      mouse.x =  (e.clientX / innerWidth)  * 2 - 1;
-      mouse.y = -(e.clientY / innerHeight) * 2 + 1;
-      tooltip.style.left = (e.clientX + 16) + 'px';
-      tooltip.style.top  = (e.clientY - 10) + 'px';
-    });
-
-    // ─────────────────────────────────────────────────────────────────────────────
-    // RENDER LOOP
-    // ─────────────────────────────────────────────────────────────────────────────
-    const clock = new THREE.Clock();
-
-    function tick() {
-      requestAnimationFrame(tick);
-      const t = clock.getElapsedTime();
-
-      // Crystal float + rotate
-      crystalG.rotation.y = t * 0.28;
-      crystalG.rotation.x = Math.sin(t * 0.35) * 0.07;
-      crystalG.position.y = 5.5 + Math.sin(t * 0.65) * 0.28;
-      orbRing.rotation.z  = t * 0.12;
-      orbRing2.rotation.y = t * 0.18;
-
-      // Raycasting
-      raycaster.setFromCamera(mouse, camera);
-      const hits = raycaster.intersectObjects(hitList);
-      if (hits.length > 0) {
-        const obj = hits[0].object;
-        if (obj !== lastHit) {
-          lastHit = obj;
-          document.getElementById('tt-cat').textContent  = obj.userData.cat  || '';
-          document.getElementById('tt-name').textContent = obj.userData.name || '';
-          tooltip.classList.add('show');
-        }
-        document.body.style.cursor = 'pointer';
-      } else {
-        if (lastHit) { lastHit = null; tooltip.classList.remove('show'); }
-        document.body.style.cursor = 'default';
-      }
-
-      controls.update();
-      renderer.render(scene, camera);
-    }
-
-    tick();
-
-    window.addEventListener('resize', () => {
-      camera.aspect = innerWidth / innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(innerWidth, innerHeight);
-    });
-  </script>
+window.addEventListener('resize', () => {
+  cam.aspect = innerWidth/innerHeight;
+  cam.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
 </body>
 </html>
