@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monument City</title>
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html, body {
+      width: 100%; height: 100%;
+      background: #080810;
+      font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+      overflow: hidden;
+      color: #fff;
+    }
+
+    canvas { display: block; }
+
+    /* ── Header ── */
+    #header {
+      position: fixed;
+      top: 36px; left: 50%;
+      transform: translateX(-50%);
+      text-align: center;
+      pointer-events: none;
+      z-index: 20;
+    }
+    #header .site-name {
+      font-size: 10px;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.22);
+      font-weight: 400;
+    }
+
+    /* ── Legend ── */
+    #legend {
+      position: fixed;
+      right: 36px;
+      top: 50%;
+      transform: translateY(-50%);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      pointer-events: none;
+      z-index: 20;
+    }
+    .leg {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .leg-line {
+      width: 18px;
+      height: 1px;
+    }
+    .leg-label {
+      font-size: 9px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.28);
+    }
+
+    /* ── Hint ── */
+    #hint {
+      position: fixed;
+      bottom: 32px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 9px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.16);
+      pointer-events: none;
+      z-index: 20;
+      white-space: nowrap;
+    }
+
+    /* ── Tooltip ── */
+    #tooltip {
+      position: fixed;
+      pointer-events: none;
+      z-index: 100;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    #tooltip.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .tt-box {
+      background: rgba(8,8,16,0.88);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 3px;
+      padding: 11px 15px 13px;
+      min-width: 148px;
+      backdrop-filter: blur(16px);
+    }
+    .tt-cat {
+      font-size: 8.5px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.32);
+      margin-bottom: 5px;
+    }
+    .tt-name {
+      font-size: 14px;
+      font-weight: 500;
+      color: #fff;
+      margin-bottom: 7px;
+      line-height: 1.2;
+    }
+    .tt-body {
+      font-size: 11px;
+      color: rgba(255,255,255,0.44);
+      line-height: 1.6;
+    }
+    .tt-accent {
+      display: block;
+      width: 20px;
+      height: 1px;
+      margin-bottom: 8px;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="header">
+    <span class="site-name">Monument City &nbsp;&mdash;&nbsp; One-Person Company</span>
+  </div>
+
+  <div id="legend">
+    <div class="leg"><div class="leg-line" style="background:#6aaee8"></div><span class="leg-label">Community</span></div>
+    <div class="leg"><div class="leg-line" style="background:#e8c46a"></div><span class="leg-label">Events</span></div>
+    <div class="leg"><div class="leg-line" style="background:#e87a7a"></div><span class="leg-label">News</span></div>
+    <div class="leg"><div class="leg-line" style="background:#9a7ae8"></div><span class="leg-label">Podcast</span></div>
+    <div class="leg"><div class="leg-line" style="background:#6ae8b8"></div><span class="leg-label">Perks</span></div>
+  </div>
+
+  <div id="hint">Drag to rotate &nbsp;·&nbsp; Scroll to zoom &nbsp;·&nbsp; Hover to explore</div>
+
+  <div id="tooltip">
+    <div class="tt-box">
+      <div class="tt-cat" id="tt-cat"></div>
+      <div class="tt-accent" id="tt-accent"></div>
+      <div class="tt-name" id="tt-name"></div>
+      <div class="tt-body" id="tt-body"></div>
+    </div>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.163.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.163.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // ── Renderer ────────────────────────────────────────────────────────────────
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setClearColor(0x080810);
+    document.body.appendChild(renderer.domElement);
+
+    // ── Scene / Camera ──────────────────────────────────────────────────────────
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x080810, 0.016);
+
+    const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 400);
+    camera.position.set(18, 14, 24);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.055;
+    controls.minDistance = 12;
+    controls.maxDistance = 70;
+    controls.maxPolarAngle = Math.PI / 2.1;
+    controls.target.set(0, 3, 0);
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.4;
+    controls.update();
+
+    // ── Palette ─────────────────────────────────────────────────────────────────
+    const C = {
+      community : 0x6aaee8,
+      events    : 0xe8c46a,
+      news      : 0xe87a7a,
+      podcast   : 0x9a7ae8,
+      perks     : 0x6ae8b8,
+      grid      : 0x141428,
+      bridge    : 0x1e1e3a,
+      dim       : 0x0e0e20,
+    };
+
+    // ── Helpers ──────────────────────────────────────────────────────────────────
+    const hitObjects = []; // for raycasting
+
+    function edgesOf(geo, color, parent, pos = [0,0,0], rot = [0,0,0]) {
+      const ls = new THREE.LineSegments(
+        new THREE.EdgesGeometry(geo),
+        new THREE.LineBasicMaterial({ color })
+      );
+      ls.position.set(...pos);
+      ls.rotation.set(...rot);
+      parent.add(ls);
+      return ls;
+    }
+
+    function hitMesh(geo, parent, pos = [0,0,0], rot = [0,0,0], meta = null) {
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }));
+      m.position.set(...pos);
+      m.rotation.set(...rot);
+      if (meta) m.userData = meta;
+      parent.add(m);
+      if (meta) hitObjects.push(m);
+      return m;
+    }
+
+    // Shorthand: add both visual edges + invisible hit mesh
+    function building(geo, color, parent, pos, rot, meta) {
+      edgesOf(geo, color, parent, pos, rot);
+      if (meta) hitMesh(geo, parent, pos, rot, meta);
+    }
+
+    // ── Ground Grid ──────────────────────────────────────────────────────────────
+    const grid = new THREE.GridHelper(80, 40, C.grid, C.grid);
+    scene.add(grid);
+
+    // ── 1. GLOBAL COMMUNITY — Amphitheater ──────────────────────────────────────
+    const commG = new THREE.Group();
+    commG.position.set(-5.5, 0, -3.5);
+    scene.add(commG);
+
+    const commMeta = {
+      cat: 'Global Community', name: '全球社区',
+      body: '开放、包容的交流广场\n连接全球成员',
+      color: '#6aaee8'
+    };
+
+    // Stepped rings
+    for (let i = 4; i >= 1; i--) {
+      const r = i * 1.35;
+      const h = (5 - i) * 0.28;
+      const y = (4 - i) * 0.28;
+      const geo = new THREE.CylinderGeometry(r - 0.15, r, h, 36, 1, false);
+      building(geo, C.community, commG, [0, y, 0], [0,0,0], i === 4 ? commMeta : null);
+    }
+
+    // Center sphere (globe)
+    const globeGeo = new THREE.SphereGeometry(0.65, 12, 8);
+    building(globeGeo, C.community, commG, [0, 2.6, 0], [0,0,0], commMeta);
+
+    // Latitude / longitude lines on globe (decorative rings)
+    for (let lat = 0; lat < 3; lat++) {
+      const r2 = Math.cos((lat - 1) * 0.7) * 0.65;
+      const y2 = Math.sin((lat - 1) * 0.7) * 0.65;
+      const ring = new THREE.TorusGeometry(r2, 0.012, 6, 28);
+      edgesOf(ring, C.community, commG, [0, 2.6 + y2, 0], [Math.PI/2, 0, 0]);
+    }
+    const meridian = new THREE.TorusGeometry(0.65, 0.012, 6, 28);
+    edgesOf(meridian, C.community, commG, [0, 2.6, 0], [0, 0, 0]);
+
+    // Outer colonnade
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const px = Math.cos(a) * 6;
+      const pz = Math.sin(a) * 6;
+      const col = new THREE.CylinderGeometry(0.07, 0.07, 2.8, 8);
+      edgesOf(col, new THREE.Color(C.community).multiplyScalar(0.45).getHex(), commG, [px, 1.4, pz]);
+    }
+    // Colonnade ring beam
+    const beamRing = new THREE.TorusGeometry(6, 0.07, 6, 64);
+    edgesOf(beamRing, new THREE.Color(C.community).multiplyScalar(0.45).getHex(), commG, [0, 2.8, 0], [Math.PI/2, 0, 0]);
+
+    // ── 2. EVENTS — Dynamic Pavilion ─────────────────────────────────────────────
+    const evtG = new THREE.Group();
+    evtG.position.set(4.5, 0, -5.5);
+    scene.add(evtG);
+
+    const evtMeta = {
+      cat: 'Events', name: '活动',
+      body: '动态展览馆\n持续发生的精彩活动',
+      color: '#e8c46a'
+    };
+
+    // Base podium
+    const evtBase = new THREE.BoxGeometry(6, 0.35, 4);
+    building(evtBase, C.events, evtG, [0, 0.175, 0], [0,0,0], evtMeta);
+
+    // Three vertical fins (will animate)
+    const fins = [];
+    [-1.6, 0, 1.6].forEach((x, i) => {
+      const finGeo = new THREE.BoxGeometry(0.1, 4 - i * 0.4, 3.2);
+      const fin = new THREE.Group();
+      fin.position.set(x, 2.35 - i * 0.2, 0);
+      evtG.add(fin);
+      edgesOf(finGeo, C.events, fin);
+      fins.push(fin);
+    });
+
+    // Horizontal brise-soleil slats
+    for (let s = 0; s < 6; s++) {
+      const slatGeo = new THREE.BoxGeometry(5.8, 0.07, 0.55);
+      edgesOf(slatGeo, new THREE.Color(C.events).multiplyScalar(0.5).getHex(), evtG, [0, 0.55 + s * 0.62, 1.55]);
+    }
+
+    // Cantilevered roof slab
+    const roofGeo = new THREE.BoxGeometry(4, 0.18, 2);
+    edgesOf(roofGeo, C.events, evtG, [1.5, 4.5, 0]);
+
+    // Support column
+    const supGeo = new THREE.CylinderGeometry(0.08, 0.08, 4.5, 8);
+    edgesOf(supGeo, C.events, evtG, [3.2, 2.25, 0]);
+
+    // ── 3. NEWS — Information Tower ───────────────────────────────────────────────
+    const newsG = new THREE.Group();
+    newsG.position.set(-0.5, 0, 4.5);
+    scene.add(newsG);
+
+    const newsMeta = {
+      cat: 'News', name: 'News',
+      body: '信息制高点\n广播最新动态',
+      color: '#e87a7a'
+    };
+
+    // Wide base podium
+    const nBase = new THREE.BoxGeometry(4.5, 0.5, 4.5);
+    building(nBase, C.news, newsG, [0, 0.25, 0], [0,0,0], newsMeta);
+
+    // Tower core
+    const nCore = new THREE.BoxGeometry(1.8, 11, 1.8);
+    building(nCore, C.news, newsG, [0, 6, 0], [0,0,0], newsMeta);
+
+    // Horizontal window bands
+    for (let b = 0; b < 9; b++) {
+      const wGeo = new THREE.BoxGeometry(2.0, 0.07, 2.0);
+      edgesOf(wGeo, new THREE.Color(C.news).multiplyScalar(0.4).getHex(), newsG, [0, 1.2 + b * 1.05, 0]);
+    }
+
+    // Side fins (Seagram-style)
+    [-0.8, 0, 0.8].forEach(x => {
+      const fGeo = new THREE.BoxGeometry(0.07, 10.5, 0.25);
+      edgesOf(fGeo, new THREE.Color(C.news).multiplyScalar(0.55).getHex(), newsG, [x, 5.75, 0]);
+    });
+    [-0.8, 0, 0.8].forEach(z => {
+      const fGeo = new THREE.BoxGeometry(0.25, 10.5, 0.07);
+      edgesOf(fGeo, new THREE.Color(C.news).multiplyScalar(0.55).getHex(), newsG, [0, 5.75, z]);
+    });
+
+    // Antenna mast
+    const antGeo = new THREE.CylinderGeometry(0.025, 0.025, 3, 8);
+    edgesOf(antGeo, C.news, newsG, [0, 12.5, 0]);
+
+    // Dish
+    const dishGeo = new THREE.TorusGeometry(0.55, 0.035, 8, 28, Math.PI);
+    edgesOf(dishGeo, C.news, newsG, [0, 13.0, 0], [Math.PI/2, 0, 0]);
+
+    // ── 4. PODCAST — Sound Theater ────────────────────────────────────────────────
+    const podG = new THREE.Group();
+    podG.position.set(-7.5, 0, 3.5);
+    scene.add(podG);
+
+    const podMeta = {
+      cat: 'Podcast', name: '播客',
+      body: '声波剧院\n倾听与分享的空间',
+      color: '#9a7ae8'
+    };
+
+    // Stage base
+    const stageGeo = new THREE.BoxGeometry(5, 0.3, 3.5);
+    building(stageGeo, C.podcast, podG, [0, 0.15, 0], [0,0,0], podMeta);
+
+    // Curved shell roof (half-torus)
+    const shellGeo = new THREE.TorusGeometry(3, 1.1, 14, 36, Math.PI);
+    building(shellGeo, C.podcast, podG, [0, 3, 0], [0, Math.PI/2, 0], podMeta);
+
+    // Back wall
+    const bwGeo = new THREE.BoxGeometry(6, 5, 0.18);
+    edgesOf(bwGeo, new THREE.Color(C.podcast).multiplyScalar(0.45).getHex(), podG, [0, 2.5, -2.0]);
+
+    // Sound wave arcs (static)
+    for (let w = 1; w <= 4; w++) {
+      const wGeo = new THREE.TorusGeometry(w * 0.55 + 0.3, 0.025, 6, 24, Math.PI);
+      edgesOf(wGeo, new THREE.Color(C.podcast).multiplyScalar(0.5 + w * 0.08).getHex(),
+        podG, [0, 1.4, 1.2 + w * 0.25], [Math.PI/2, 0, 0]);
+    }
+
+    // Mic stand
+    edgesOf(new THREE.CylinderGeometry(0.035, 0.035, 2.2, 8), C.podcast, podG, [0, 1.25, 0.4]);
+    edgesOf(new THREE.SphereGeometry(0.2, 10, 8), C.podcast, podG, [0, 2.45, 0.4]);
+
+    // ── 5. PERKS — Floating Crystal ───────────────────────────────────────────────
+    const perksG = new THREE.Group();
+    perksG.position.set(6.5, 0, 3.5);
+    scene.add(perksG);
+
+    const perksMeta = {
+      cat: 'Perks', name: 'Perks',
+      body: '专属福利宝库\n成员专享的珍贵礼遇',
+      color: '#6ae8b8'
+    };
+
+    // Pedestal
+    const pedGeo = new THREE.CylinderGeometry(0.25, 0.9, 2.8, 6);
+    building(pedGeo, C.perks, perksG, [0, 1.4, 0], [0,0,0], perksMeta);
+
+    // Base ring
+    edgesOf(new THREE.TorusGeometry(1.3, 0.08, 8, 32), C.perks, perksG, [0, 0.08, 0], [Math.PI/2, 0, 0]);
+
+    // Outer crystal (octahedron) — will rotate
+    const crystalOuter = new THREE.Group();
+    crystalOuter.position.set(0, 4.2, 0);
+    perksG.add(crystalOuter);
+    edgesOf(new THREE.OctahedronGeometry(2.0, 0), C.perks, crystalOuter);
+    hitMesh(new THREE.OctahedronGeometry(2.0, 0), crystalOuter, [0,0,0], [0,0,0], perksMeta);
+
+    // Inner crystal
+    const crystalInner = new THREE.Group();
+    crystalInner.position.set(0, 4.2, 0);
+    perksG.add(crystalInner);
+    edgesOf(new THREE.OctahedronGeometry(1.0, 0), new THREE.Color(C.perks).multiplyScalar(0.55).getHex(), crystalInner);
+
+    // Floating rings around crystal
+    for (let r = 0; r < 2; r++) {
+      const ringGeo = new THREE.TorusGeometry(1.4 + r * 0.5, 0.03, 6, 32);
+      const ringG = new THREE.Group();
+      ringG.position.set(0, 4.2, 0);
+      ringG.rotation.x = r * 0.6 + 0.3;
+      ringG.rotation.z = r * 0.4;
+      perksG.add(ringG);
+      edgesOf(ringGeo, new THREE.Color(C.perks).multiplyScalar(0.5).getHex(), ringG);
+      // store for animation
+      ringG.userData.isRing = true;
+      ringG.userData.speed = 0.3 + r * 0.2;
+    }
+
+    // ── Connecting Bridges ────────────────────────────────────────────────────────
+    const bridgePoints = [
+      [[-5.5,0,-3.5], [4.5,0,-5.5]],
+      [[-5.5,0,-3.5], [-7.5,0,3.5]],
+      [[4.5,0,-5.5], [-0.5,0,4.5]],
+      [[-0.5,0,4.5], [-7.5,0,3.5]],
+      [[-0.5,0,4.5], [6.5,0,3.5]],
+      [[4.5,0,-5.5], [6.5,0,3.5]],
+    ];
+
+    bridgePoints.forEach(([a, b]) => {
+      const ax = a[0], az = a[2], bx = b[0], bz = b[2];
+      const len = Math.sqrt((bx-ax)**2 + (bz-az)**2);
+      const mx = (ax+bx)/2, mz = (az+bz)/2;
+      const angle = Math.atan2(bx-ax, bz-az);
+      const bGeo = new THREE.BoxGeometry(len, 0.06, 0.22);
+      const ls = new THREE.LineSegments(
+        new THREE.EdgesGeometry(bGeo),
+        new THREE.LineBasicMaterial({ color: C.bridge })
+      );
+      ls.position.set(mx, 0.12, mz);
+      ls.rotation.y = angle;
+      scene.add(ls);
+    });
+
+    // ── Floating Particles ────────────────────────────────────────────────────────
+    const ptCount = 280;
+    const ptPos = new Float32Array(ptCount * 3);
+    const ptPhase = new Float32Array(ptCount);
+    for (let i = 0; i < ptCount; i++) {
+      ptPos[i*3]   = (Math.random()-0.5)*50;
+      ptPos[i*3+1] = Math.random()*18;
+      ptPos[i*3+2] = (Math.random()-0.5)*50;
+      ptPhase[i]   = Math.random()*Math.PI*2;
+    }
+    const ptGeo = new THREE.BufferGeometry();
+    ptGeo.setAttribute('position', new THREE.BufferAttribute(ptPos, 3));
+    const ptMesh = new THREE.Points(ptGeo, new THREE.PointsMaterial({
+      color: 0x2244aa, size: 0.055, transparent: true, opacity: 0.5
+    }));
+    scene.add(ptMesh);
+
+    // ── Orbs on paths ─────────────────────────────────────────────────────────────
+    const orbDefs = [
+      { color: C.community, phase: 0.0 },
+      { color: C.events,    phase: 0.2 },
+      { color: C.news,      phase: 0.4 },
+      { color: C.podcast,   phase: 0.6 },
+      { color: C.perks,     phase: 0.8 },
+    ];
+    const waypoints = [
+      new THREE.Vector3(-5.5, 0.3, -3.5),
+      new THREE.Vector3(4.5, 0.3, -5.5),
+      new THREE.Vector3(-0.5, 0.3, 4.5),
+      new THREE.Vector3(-7.5, 0.3, 3.5),
+      new THREE.Vector3(6.5, 0.3, 3.5),
+    ];
+
+    const orbs = orbDefs.map(({ color, phase }) => {
+      const m = new THREE.Mesh(
+        new THREE.SphereGeometry(0.13, 8, 8),
+        new THREE.MeshBasicMaterial({ color })
+      );
+      m.userData.phase = phase;
+      scene.add(m);
+      return m;
+    });
+
+    function orbPos(t) {
+      const n = waypoints.length;
+      const idx = Math.floor(t * n) % n;
+      const nxt = (idx + 1) % n;
+      const f = (t * n) % 1;
+      return new THREE.Vector3().lerpVectors(waypoints[idx], waypoints[nxt], f);
+    }
+
+    // ── Raycaster / Tooltip ───────────────────────────────────────────────────────
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2(-9999, -9999);
+    const tooltip = document.getElementById('tooltip');
+
+    window.addEventListener('mousemove', e => {
+      mouse.x =  (e.clientX / innerWidth)  * 2 - 1;
+      mouse.y = -(e.clientY / innerHeight) * 2 + 1;
+      tooltip.style.left = (e.clientX + 18) + 'px';
+      tooltip.style.top  = (e.clientY - 14) + 'px';
+    });
+
+    let lastHit = null;
+
+    // ── Animate ───────────────────────────────────────────────────────────────────
+    const clock = new THREE.Clock();
+
+    function tick() {
+      requestAnimationFrame(tick);
+      const t = clock.getElapsedTime();
+
+      // Perks crystal rotation
+      crystalOuter.rotation.y = t * 0.38;
+      crystalOuter.rotation.x = Math.sin(t * 0.22) * 0.15;
+      crystalInner.rotation.y = -t * 0.55;
+      crystalInner.position.y = 4.2 + Math.sin(t * 0.9) * 0.18;
+      crystalOuter.position.y = 4.2 + Math.sin(t * 0.9) * 0.18;
+
+      // Perks rings
+      perksG.children.forEach(child => {
+        if (child.userData.isRing) {
+          child.rotation.y += child.userData.speed * 0.012;
+          child.position.y = 4.2 + Math.sin(t * 0.9) * 0.18;
+        }
+      });
+
+      // Events fins sway
+      fins.forEach((fin, i) => {
+        fin.rotation.y = Math.sin(t * 0.45 + i * 1.1) * 0.22;
+      });
+
+      // Community globe slow spin
+      commG.children.forEach(c => {
+        if (c.geometry && c.geometry.type === 'SphereGeometry') {
+          c.rotation.y = t * 0.18;
+        }
+      });
+
+      // Orbs
+      orbs.forEach((orb, i) => {
+        const p = ((t * 0.055) + orb.userData.phase) % 1;
+        const pos = orbPos(p);
+        orb.position.copy(pos);
+        orb.position.y += Math.sin(t * 1.8 + i * 1.3) * 0.12 + 0.28;
+      });
+
+      // Particles drift
+      ptMesh.rotation.y = t * 0.008;
+
+      // Raycasting
+      raycaster.setFromCamera(mouse, camera);
+      const hits = raycaster.intersectObjects(hitObjects);
+      if (hits.length > 0) {
+        const obj = hits[0].object;
+        if (obj !== lastHit) {
+          lastHit = obj;
+          const d = obj.userData;
+          document.getElementById('tt-cat').textContent  = d.cat  || '';
+          document.getElementById('tt-accent').style.background = d.color || '#fff';
+          document.getElementById('tt-name').textContent = d.name || '';
+          document.getElementById('tt-body').textContent = d.body || '';
+          tooltip.classList.add('show');
+        }
+        document.body.style.cursor = 'pointer';
+      } else {
+        if (lastHit) {
+          lastHit = null;
+          tooltip.classList.remove('show');
+        }
+        document.body.style.cursor = 'default';
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    tick();
+
+    // ── Resize ────────────────────────────────────────────────────────────────────
+    window.addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+  </script>
+</body>
+</html>
